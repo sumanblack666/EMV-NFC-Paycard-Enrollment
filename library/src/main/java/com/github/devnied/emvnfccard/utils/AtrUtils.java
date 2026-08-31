@@ -20,13 +20,13 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 
 import org.apache.commons.collections4.MultiValuedMap;
 import org.apache.commons.collections4.multimap.ArrayListValuedHashMap;
 import org.apache.commons.io.IOUtils;
-import org.apache.commons.lang3.CharEncoding;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,7 +56,7 @@ public final class AtrUtils {
 
 		try {
 			is = AtrUtils.class.getResourceAsStream("/smartcard_list.txt");
-			isr = new InputStreamReader(is, CharEncoding.UTF_8);
+			isr = new InputStreamReader(is, StandardCharsets.UTF_8);
 			br = new BufferedReader(isr);
 
 			int lineNumber = 0;
@@ -64,7 +64,7 @@ public final class AtrUtils {
 			String currentATR = null;
 			while ((line = br.readLine()) != null) {
 				++lineNumber;
-				if (line.startsWith("#") || line.trim().length() == 0 || line.contains("http")) { // comment ^#/ empty line ^$/
+				if (line.startsWith("#") || line.trim().length() == 0 || isReference(line)) { // comment ^#/ empty line ^$/
 					continue;
 				} else if (line.startsWith("\t") && currentATR != null ) {
 					MAP.put(currentATR, line.replace("\t", "").trim());
@@ -91,7 +91,7 @@ public final class AtrUtils {
 	 *            Card ATR
 	 * @return list of description
 	 */
-	public static final Collection<String> getDescription(final String pAtr) {
+	public static Collection<String> getDescription(final String pAtr) {
 		Collection<String> ret = null;
 		if (StringUtils.isNotBlank(pAtr)) {
 			String val = StringUtils.deleteWhitespace(pAtr).toUpperCase();
@@ -112,7 +112,7 @@ public final class AtrUtils {
 	 *            EMV card ATS
 	 * @return card description
 	 */
-	public static final Collection<String> getDescriptionFromAts(final String pAts) {
+	public static Collection<String> getDescriptionFromAts(final String pAts) {
 		Collection<String> ret = new ArrayList<String>();
 		if (StringUtils.isNotBlank(pAts)) {
 			String val = StringUtils.deleteWhitespace(pAts).replaceAll("9000$", "");
@@ -140,6 +140,31 @@ public final class AtrUtils {
 			}
 		}
 		return ret;
+	}
+
+	/**
+	 * Method used to recognise the lines of the list that are a reference to a
+	 * document rather than the description of a card.
+	 * <p>
+	 * The list holds both, indented the same way, so they can only be told
+	 * apart by their content: a reference is a bare link and nothing else. The
+	 * test used to be whether the line contained "http" anywhere, which also
+	 * discarded the descriptions that quote a link inside their text, such as
+	 * the Navigo pass of the Paris transport network or the Feitian FTJCOS, and
+	 * left the three cards whose every description quotes one without any
+	 * description at all.
+	 * </p>
+	 *
+	 * @param pLine
+	 *            line of the list
+	 * @return true when the line is a bare link
+	 */
+	private static boolean isReference(final String pLine) {
+		String value = pLine.trim();
+		// A link followed by anything else is a description that happens to
+		// quote a source, only a line made of the link alone is dropped
+		return (value.startsWith("http://") || value.startsWith("https://"))
+				&& !StringUtils.containsWhitespace(value);
 	}
 
 	/**
